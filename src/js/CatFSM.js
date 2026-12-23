@@ -1,0 +1,414 @@
+import { CatDrawer } from './CatDrawer.js';
+
+export class CatFSM {
+
+  /**
+   * @param {CatDrawer} drawer  Cat drawing engine
+   * @param {import('./ParticleSystem.js').ParticleSystem} particles
+   * @param {import('./SoundEngine.js').SoundEngine} sound
+   * @param {number} screenW  Screen width
+   * @param {number} screenH  Screen height
+   */
+  constructor(drawer, particles, sound, screenW, screenH) {
+    this.drawer    = drawer;
+    this.particles = particles;
+    this.sound     = sound;
+    this.screenW   = screenW;
+    this.screenH   = screenH;
+
+    // ── Cat Position ──
+    // y = ground line (bottom of paws)
+    this.x = screenW / 2;
+    this.y = screenH - 30;
+
+    // ── State ──
+    this.state         = 'idle';
+    this.stateTimer    = 0;
+    this.stateDuration = 0;
+    this.time          = 0;
+
+    // ── Movement ──
+    this.targetX = this.x;
+    this.speed   = 1.2;
+
+    // ── Blink System ──
+    this.blinkTimer    = 3 + Math.random() * 4;
+    this.isBlinking    = false;
+    this.blinkDuration = 0;
+
+    // ── Interaction Cooldowns ──
+    this.petCooldown = 0;
+
+    // ── Ear Twitch Timer ──
+    this.earTimer = 2 + Math.random() * 5;
+    this.earTwitching = false;
+    this.earTwitchSide = 1;
+    this.earTwitchDur = 0;
+
+    // ── Speech Bubble ──
+    this.speechText = '';
+    this.speechTimer = 0;
+
+    // ── State Transition Weights ──
+    this.transitions = {
+      idle: [
+        { state: 'idle',     weight: 45 },
+        { state: 'walking',  weight: 35 },
+        { state: 'sleeping', weight: 10 },
+        { state: 'playing',  weight: 10 },
+      ],
+      walking:  [{ state: 'idle', weight: 100 }],
+      sleeping: [{ state: 'idle', weight: 100 }],
+      playing:  [{ state: 'idle', weight: 100 }],
+    };
+
+    // ── State Durations (seconds) ──
+    this.durations = {
+      idle:     () => 4 + Math.random() * 6,
+      walking:  () => 999, // Ends when destination reached
+      sleeping: () => 12 + Math.random() * 18,
+      playing:  () => 2 + Math.random() * 3,
+    };
+
+    // Start in idle
+    this._enterState('idle');
+
+    // Startup greeting
+    this._showSpeech("Hi! I'm NekoBuddy! 🐱", 4);
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.stateTimer += dt;
+
+    // Cooldowns
+    if (this.petCooldown > 0) this.petCooldown -= dt;
+    if (this.speechTimer > 0) this.speechTimer -= dt;
+
+    // Update blink animation
+    this._updateBlink(dt);
+
+    // Update ear twitch
+    this._updateEarTwitch(dt);
+
+    // State-specific logic
+    switch (this.state) {
+      case 'idle':     this._updateIdle(dt); break;
+      case 'walking':  this._updateWalking(dt); break;
+      case 'sleeping': this._updateSleeping(dt); break;
+      case 'playing':  this._updatePlaying(dt); break;
+    }
+
+    // Auto-transition when duration expires
+    if (this.stateDuration > 0 && this.stateTimer >= this.stateDuration) {
+      this._transition();
+    }
+
+    // Update particles
+    this.particles.update(dt);
+  }
+
+  /** Draw the cat + particles + speech bubble */
+  draw(ctx) {
+    // Draw the cat
+    this.drawer.draw(ctx, this.x, this.y);
+
+    // Draw particles
+    this.particles.draw(ctx);
+
+    // Draw speech bubble
+    if (this.speechTimer > 0 && this.speechText) {
+      this._drawSpeechBubble(ctx);
+    }
+  }
+
+  /** Handle click at screen position */
+  onClick(mx, my) {
+    if (!this.isPointOverCat(mx, my)) return false;
+    if (this.petCooldown > 0) return true;
+
+    //  Pet the cat! 
+    this.petCooldown = 1.5;
+
+    // Hearts burst upward
+    this.particles.emit('hearts', this.x, this.y - 100, 6);
+
+    // Meow sound
+    this.sound.play('meow');
+
+    // Love expression
+    this.drawer.p.expression = 'love';
+    this.drawer.p.blushAlpha = 0.8;
+
+    // Show random affection text
+    const texts = [
+      "Nyaa~ ❤️", "Purr purr~ 😻", "I love you! 💕",
+      "Meow! 🐱", "That feels nice~ ✨", "Hehe~ 😸",
+    ];
+    this._showSpeech(texts[Math.floor(Math.random() * texts.length)], 2);
+
+    // Reset after delay
+    setTimeout(() => {
+      if (this.state !== 'sleeping') {
+        this.drawer.p.expression = 'happy';
+        this.drawer.p.blushAlpha = 0.4;
+      }
+    }, 2000);
+
+    return true;
+  }
+
+  /** Check if a screen point is over the cat (for click detection) */
+  isPointOverCat(mx, my) {
+    const dx = mx - this.x;
+    const dy = my - (this.y - 65); // Approximate center of cat
+    return Math.abs(dx) < 55 && Math.abs(dy) < 70;
+  }
+
+  /** Get the cat's bounding box (for UI purposes) */
+  getBounds() {
+    return {
+      x: this.x - 55,
+      y: this.y - 135,
+      width: 110,
+      height: 140,
+    };
+  }
+
+
+  _enterState(state) {
+    this.state = state;
+    this.stateTimer = 0;
+    this.stateDuration = this.durations[state]();
+
+    switch (state) {
+      case 'idle':
+        this.drawer.p.expression = 'happy';
+        this.drawer.p.tongueOut = true;
+        this.drawer.p.eyeOpen = 1;
+        this.drawer.p.pawPhase = 0;
+        break;
+
+      case 'walking':
+        // Pick random destination
+        const margin = 100;
+        this.targetX = margin + Math.random() * (this.screenW - margin * 2);
+        this.drawer.p.facing = this.targetX > this.x ? 1 : -1;
+        this.drawer.p.expression = 'happy';
+        break;
+
+      case 'sleeping':
+        this.drawer.p.eyeOpen = 0;
+        this.drawer.p.tongueOut = false;
+        this.drawer.p.expression = 'sleepy';
+        this.sound.play('sleepy');
+        this._showSpeech("Zzz... 😴", 3);
+        break;
+
+      case 'playing':
+        this.drawer.p.expression = 'excited';
+        this.drawer.p.tongueOut = true;
+        this.sound.play('happy');
+        this.particles.emit('sparkles', this.x, this.y - 90, 8);
+        break;
+    }
+  }
+
+  _transition() {
+    const choices = this.transitions[this.state];
+    if (!choices) { this._enterState('idle'); return; }
+
+    // Weighted random selection
+    const total = choices.reduce((sum, c) => sum + c.weight, 0);
+    let rand = Math.random() * total;
+
+    for (const choice of choices) {
+      rand -= choice.weight;
+      if (rand <= 0) {
+        this._enterState(choice.state);
+        return;
+      }
+    }
+
+    this._enterState('idle');
+  }
+
+  _updateIdle(dt) {
+    const t = this.time;
+    this.drawer.p.bodyBob     = Math.sin(t * 1.5) * 2;
+    this.drawer.p.tailAngle   = Math.sin(t * 0.8) * 15;
+    this.drawer.p.breathScale = Math.sin(t * 1.2) * 1;
+    this.drawer.p.pawPhase    = 0;
+  }
+
+  /** Walking: move toward target, bouncy walk animation */
+  _updateWalking(dt) {
+    const t = this.time;
+    const dx = this.targetX - this.x;
+
+    // Reached destination?
+    if (Math.abs(dx) < 3) {
+      this._transition();
+      return;
+    }
+
+    // Move toward target
+    this.x += Math.sign(dx) * this.speed;
+    this.drawer.p.facing = dx > 0 ? 1 : -1;
+
+    // Walking animation params
+    this.drawer.p.bodyBob     = Math.sin(t * 8) * 3;
+    this.drawer.p.tailAngle   = Math.sin(t * 4) * 22;
+    this.drawer.p.breathScale = Math.sin(t * 8) * 0.5;
+    this.drawer.p.pawPhase    = t * 8;
+  }
+
+  /** Sleeping: slow breathing, Zzz particles */
+  _updateSleeping(dt) {
+    const t = this.time;
+    this.drawer.p.bodyBob     = Math.sin(t * 0.5) * 1.5;
+    this.drawer.p.breathScale = Math.sin(t * 0.5) * 2;
+    this.drawer.p.eyeOpen     = 0;
+    this.drawer.p.tailAngle   = Math.sin(t * 0.3) * 5;
+    this.drawer.p.pawPhase    = 0;
+
+    // Zzz particles
+    if (Math.random() < 0.015) {
+      this.particles.emit(
+        'zzz',
+        this.x + 35 * this.drawer.p.facing,
+        this.y - 115,
+        1
+      );
+    }
+  }
+
+  /** Playing: energetic bouncing, sparkles */
+  _updatePlaying(dt) {
+    const t = this.time;
+    this.drawer.p.bodyBob     = Math.sin(t * 7) * 6;
+    this.drawer.p.tailAngle   = Math.sin(t * 5) * 28;
+    this.drawer.p.breathScale = Math.sin(t * 6) * 1;
+    this.drawer.p.pawPhase    = t * 10;
+
+    // Occasional sparkles
+    if (Math.random() < 0.04) {
+      this.particles.emit(
+        'sparkles',
+        this.x + (Math.random() - 0.5) * 60,
+        this.y - 80 - Math.random() * 30,
+        1
+      );
+    }
+  }
+
+  /** Eye blink system — random blinks every few seconds */
+  _updateBlink(dt) {
+    // Don't blink when sleeping (eyes already closed)
+    if (this.state === 'sleeping') return;
+    // Don't override special expressions
+    if (this.drawer.p.expression === 'love' || this.drawer.p.expression === 'excited') return;
+
+    this.blinkTimer -= dt;
+
+    if (this.isBlinking) {
+      this.blinkDuration -= dt;
+      if (this.blinkDuration <= 0) {
+        this.isBlinking = false;
+        this.drawer.p.eyeOpen = 1;
+        this.blinkTimer = 2 + Math.random() * 5;
+      }
+    } else if (this.blinkTimer <= 0) {
+      this.isBlinking = true;
+      this.blinkDuration = 0.12;
+      this.drawer.p.eyeOpen = 0;
+    }
+  }
+
+  /** Ear twitch system — random twitches */
+  _updateEarTwitch(dt) {
+    this.earTimer -= dt;
+
+    if (this.earTwitching) {
+      this.earTwitchDur -= dt;
+      if (this.earTwitchDur <= 0) {
+        this.earTwitching = false;
+        this.drawer.p.earTwitchL = 0;
+        this.drawer.p.earTwitchR = 0;
+        this.earTimer = 3 + Math.random() * 6;
+      }
+    } else if (this.earTimer <= 0) {
+      this.earTwitching = true;
+      this.earTwitchDur = 0.2;
+      this.earTwitchSide = Math.random() > 0.5 ? 1 : -1;
+
+      if (this.earTwitchSide > 0) {
+        this.drawer.p.earTwitchR = 4;
+      } else {
+        this.drawer.p.earTwitchL = 4;
+      }
+    }
+  }
+
+  _showSpeech(text, duration = 3) {
+    this.speechText = text;
+    this.speechTimer = duration;
+  }
+
+  _drawSpeechBubble(ctx) {
+    const text = this.speechText;
+    const bubbleX = this.x;
+    const bubbleY = this.y - 155;
+
+    ctx.save();
+
+    // Measure text
+    ctx.font = 'bold 14px "Segoe UI", Arial, sans-serif';
+    const metrics = ctx.measureText(text);
+    const textW = metrics.width;
+    const padX = 14;
+    const padY = 10;
+    const bw = textW + padX * 2;
+    const bh = 28;
+    const br = 12; // border radius
+
+    const bx = bubbleX - bw / 2;
+    const by = bubbleY - bh / 2;
+
+    // Fade in/out
+    const fade = Math.min(1, this.speechTimer, 1);
+    ctx.globalAlpha = fade;
+
+    // Bubble background
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, br);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#E0E0E0';
+    ctx.stroke();
+
+    // Tail triangle pointing down toward cat
+    ctx.beginPath();
+    ctx.moveTo(bubbleX - 6, by + bh);
+    ctx.lineTo(bubbleX, by + bh + 10);
+    ctx.lineTo(bubbleX + 6, by + bh);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.fill();
+    // Cover the border where tail meets bubble
+    ctx.beginPath();
+    ctx.moveTo(bubbleX - 7, by + bh - 1);
+    ctx.lineTo(bubbleX + 7, by + bh - 1);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.stroke();
+
+    // Text
+    ctx.fillStyle = '#3D3D4D';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bubbleX, bubbleY);
+
+    ctx.restore();
+  }
+}

@@ -1,0 +1,147 @@
+/**
+ * renderer.js — Main Renderer Entry Point for NekoBuddy
+ * 
+ * Initializes all components, sets up the game loop,
+ * handles mouse events for click-through, and ties everything together.
+ */
+import { CatDrawer } from './CatDrawer.js';
+import { CatFSM } from './CatFSM.js';
+import { ParticleSystem } from './ParticleSystem.js';
+import { SoundEngine } from './SoundEngine.js';
+
+
+class NekoBuddyApp {
+
+  constructor() {
+    // ── Canvas Setup ──
+    this.canvas = document.getElementById('petCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+
+    // ── Create Components ──
+    this.drawer    = new CatDrawer();
+    this.particles = new ParticleSystem();
+    this.sound     = new SoundEngine();
+    this.fsm       = new CatFSM(
+      this.drawer,
+      this.particles,
+      this.sound,
+      this.canvas.width,
+      this.canvas.height
+    );
+
+    // ── Mouse Tracking for Click-Through ──
+    this.isOverCat = false;
+    this._setupMouse();
+
+    // ── Click Handler ──
+    this.canvas.addEventListener('click', (e) => {
+      this.fsm.onClick(e.clientX, e.clientY);
+    });
+
+    // ── Double-click to make cat walk to cursor ──
+    this.canvas.addEventListener('dblclick', (e) => {
+      if (this.fsm.isPointOverCat(e.clientX, e.clientY)) {
+        // Double-click on cat → play animation
+        this.fsm.drawer.p.expression = 'excited';
+        this.particles.emit('sparkles', e.clientX, e.clientY - 20, 10);
+        this.sound.play('happy');
+        setTimeout(() => {
+          this.fsm.drawer.p.expression = 'happy';
+        }, 2000);
+      }
+    });
+
+    // ── Start the Animation Loop ──
+    this.lastTime = performance.now();
+    this._animate();
+
+    console.log('🐱 NekoBuddy is alive! Meow~');
+  }
+
+
+  /** Resize canvas to match window dimensions */
+  resize() {
+    this.canvas.width = window.innerWidth;
+    this.canvas.height = window.innerHeight;
+
+    // Update FSM screen bounds if it exists
+    if (this.fsm) {
+      this.fsm.screenW = this.canvas.width;
+      this.fsm.screenH = this.canvas.height;
+      // Keep cat within bounds
+      this.fsm.y = this.canvas.height - 30;
+      this.fsm.x = Math.min(Math.max(this.fsm.x, 60), this.canvas.width - 60);
+    }
+  }
+
+
+  /**
+   * Mouse event setup for click-through behavior.
+   * 
+   * How it works:
+   * 1. Window starts with setIgnoreMouseEvents(true, { forward: true })
+   *    → Clicks pass through to apps below, but mousemove is forwarded
+   * 2. When mouse enters cat area → setIgnoreMouseEvents(false)
+   *    → Cat becomes clickable
+   * 3. When mouse leaves cat area → setIgnoreMouseEvents(true, { forward: true })
+   *    → Clicks pass through again
+   */
+   _setupMouse() {
+    const invoke = window.__TAURI__?.core?.invoke;
+    if (!invoke) return;
+
+    // Start click-through enabled
+    invoke('set_ignore_cursor_events', { ignore: true });
+
+    // Poll global cursor position so we know when mouse hovers over the cat
+    setInterval(async () => {
+      try {
+        const [screenX, screenY] = await invoke('get_cursor_pos');
+        // Convert screen coords to window coords (accounting for DPI scaling)
+        const dpr = window.devicePixelRatio || 1;
+        const mx = (screenX / dpr) - window.screenX;
+        const my = (screenY / dpr) - window.screenY;
+
+        const overCat = this.fsm.isPointOverCat(mx, my);
+
+        if (overCat && !this.isOverCat) {
+          this.isOverCat = true;
+          this.canvas.style.cursor = 'pointer';
+          invoke('set_ignore_cursor_events', { ignore: false });
+        } else if (!overCat && this.isOverCat) {
+          this.isOverCat = false;
+          this.canvas.style.cursor = 'default';
+          invoke('set_ignore_cursor_events', { ignore: true });
+        }
+      } catch (_) {}
+    }, 50);
+  }
+
+
+  /** Main animation loop */
+  _animate() {
+    const now = performance.now();
+    const dt = Math.min((now - this.lastTime) / 1000, 0.1); // Cap at 100ms
+    this.lastTime = now;
+
+    // Clear entire canvas (transparent)
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+    // Update logic
+    this.fsm.update(dt);
+
+    // Draw everything
+    this.fsm.draw(this.ctx);
+
+    // Next frame
+    requestAnimationFrame(() => this._animate());
+  }
+}
+
+
+// ── Bootstrap ────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  new NekoBuddyApp();
+});
