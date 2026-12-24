@@ -13,6 +13,10 @@ import { SoundEngine } from './SoundEngine.js';
 class NekoBuddyApp {
 
   constructor() {
+    // Let clicks through before anything else, so a later error can't lock the screen
+    window.__TAURI__?.core?.invoke('set_ignore_cursor_events', { ignore: true })
+      .catch(err => console.error('Click-through failed:', err));
+
     // ── Canvas Setup ──
     this.canvas = document.getElementById('petCanvas');
     this.ctx = this.canvas.getContext('2d');
@@ -42,7 +46,7 @@ class NekoBuddyApp {
 
     // ── Click Handler ──
     this.canvas.addEventListener('click', (e) => {
-      this.fsm.onClick(e.clientX, e.clientY);
+      if (e.detail < 2) this.fsm.onClick(e.clientX, e.clientY); // ignore the 2nd half of a double-click
     });
 
     // ── Double-click to make cat walk to cursor ──

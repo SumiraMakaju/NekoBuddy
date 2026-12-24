@@ -53,10 +53,10 @@ export class CatFSM {
     // ── State Transition Weights ──
     this.transitions = {
       idle: [
-        { state: 'idle',     weight: 45 },
+        { state: 'idle',     weight: 15 },
         { state: 'walking',  weight: 35 },
-        { state: 'running',  weight: 12 },
-        { state: 'sleeping', weight: 10 },
+        { state: 'running',  weight: 22 },
+        { state: 'sleeping', weight: 22 },
         { state: 'playing',  weight: 10 },
       ],
       walking:  [{ state: 'idle', weight: 100 }],
@@ -81,6 +81,34 @@ export class CatFSM {
     this._showSpeech("Hi! I'm NekoBuddy! 🐱", 4);
   }
 
+  /** Following: walk (or run, if far) to a spot beside the cursor, then sit */
+  _updateFollow(dt) {
+    const c = this.drawer.cursor;
+    this.stateDuration = 0; // no random behaviour while following
+    let dist = 0;
+    if (c && !this.isPointOverCat(c.x, c.y)) { // hold still so you can click it
+      const side = this.x < c.x ? -90 : 90;
+      this.targetX = Math.max(60, Math.min(c.x + side, this.screenW - 60));
+      this.targetY = Math.max(110, Math.min(c.y + 50, this.screenH - 20));
+      dist = Math.hypot(this.targetX - this.x, this.targetY - this.y);
+    }
+    const moving = this.state === 'walking' || this.state === 'running';
+    let next = 'idle';
+    if (dist > (moving ? 6 : 50)) next = dist > (this.state === 'running' ? 150 : 300) ? 'running' : 'walking';
+    if (next !== this.state) {
+      const { targetX, targetY } = this;
+      this._enterState(next);
+      Object.assign(this, { targetX, targetY, stateDuration: 0 });
+    }
+    if (next !== 'idle') {
+      this.speed = next === 'running' ? 160 : 50;
+      this.drawer.p.pace = next === 'running' ? 1.3 : 1.6; // quicker legs to match
+      this._updateWalking(dt);
+    } else {
+      this._updateIdle(dt);
+    }
+  }
+
   update(dt) {
     this.time += dt;
     this.stateTimer += dt;
@@ -96,7 +124,8 @@ export class CatFSM {
     this._updateEarTwitch(dt);
 
     // State-specific logic
-    switch (this.state) {
+    if (this.follow) this._updateFollow(dt);
+    else switch (this.state) {
       case 'idle':     this._updateIdle(dt); break;
       case 'walking':
       case 'running':  this._updateWalking(dt); break;
@@ -129,6 +158,16 @@ export class CatFSM {
 
   /** Handle click at screen position */
   onClick(mx, my) {
+    if (!this._pet(mx, my)) return false;
+    // Each click switches between following the cursor and doing its own thing
+    this.follow = !this.follow;
+    this._enterState('idle');
+    this.drawer.p.expression = 'love';
+    this._showSpeech(this.follow ? "I'm coming with you! 🐾" : "Okay, I'll go play~", 2);
+    return true;
+  }
+
+  _pet(mx, my) {
     if (!this.isPointOverCat(mx, my)) return false;
     if (this.petCooldown > 0) return true;
 
@@ -185,6 +224,7 @@ export class CatFSM {
   _enterState(state) {
     this.state = state;
     this.stateTimer = 0;
+    this.drawer.p.pace = 1;
     this.stateDuration = this.durations[state]();
 
     this.drawer.p.pose = { walking: 'walk', running: 'run', sleeping: 'sleep' }[state] || 'sit';

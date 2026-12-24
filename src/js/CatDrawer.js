@@ -12,7 +12,7 @@ const POSES = {
 export class CatDrawer {
   constructor() {
     this.p = {
-      pose: 'sit', facing: 1, expression: 'happy',
+      pose: 'sit', pace: 1, facing: 1, expression: 'happy',
       scale: 0.35, // ← overall cat size
       bodyBob: 0, tailAngle: 0, eyeOpen: 1, mouthOpen: 0, tongueOut: false,
       earTwitchL: 0, earTwitchR: 0, pawPhase: 0, blushAlpha: 0.4, breathScale: 0,
@@ -58,7 +58,7 @@ export class CatDrawer {
     const clamp = v => Math.max(-1, Math.min(1, v));
     const c = this.cursor;
     pose.rig.look(c ? clamp((c.x - x) * dir / 250) : 0, c ? clamp((c.y - (y - 60)) / 250) : 0, 1);
-    pose.time += dt * pose.rate;
+    pose.time += dt * pose.rate * this.p.pace;
     pose.rig.tick(pose.time);
 
     if (this.p.pose === 'sit' && this.p.expression === 'love') { // happy closed eyes
