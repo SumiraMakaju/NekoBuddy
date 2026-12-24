@@ -29,7 +29,8 @@ export class CatFSM {
 
     // ── Movement ──
     this.targetX = this.x;
-    this.speed   = 1.2;
+    this.targetY = this.y;
+    this.speed   = 24; // pixels per second
 
     // ── Blink System ──
     this.blinkTimer    = 3 + Math.random() * 4;
@@ -54,10 +55,12 @@ export class CatFSM {
       idle: [
         { state: 'idle',     weight: 45 },
         { state: 'walking',  weight: 35 },
+        { state: 'running',  weight: 12 },
         { state: 'sleeping', weight: 10 },
         { state: 'playing',  weight: 10 },
       ],
       walking:  [{ state: 'idle', weight: 100 }],
+      running:  [{ state: 'idle', weight: 100 }],
       sleeping: [{ state: 'idle', weight: 100 }],
       playing:  [{ state: 'idle', weight: 100 }],
     };
@@ -66,6 +69,7 @@ export class CatFSM {
     this.durations = {
       idle:     () => 4 + Math.random() * 6,
       walking:  () => 999, // Ends when destination reached
+      running:  () => 999,
       sleeping: () => 12 + Math.random() * 18,
       playing:  () => 2 + Math.random() * 3,
     };
@@ -94,7 +98,8 @@ export class CatFSM {
     // State-specific logic
     switch (this.state) {
       case 'idle':     this._updateIdle(dt); break;
-      case 'walking':  this._updateWalking(dt); break;
+      case 'walking':
+      case 'running':  this._updateWalking(dt); break;
       case 'sleeping': this._updateSleeping(dt); break;
       case 'playing':  this._updatePlaying(dt); break;
     }
@@ -129,9 +134,10 @@ export class CatFSM {
 
     //  Pet the cat! 
     this.petCooldown = 1.5;
+    this.drawer.wake();
 
     // Hearts burst upward
-    this.particles.emit('hearts', this.x, this.y - 100, 6);
+    this.particles.emit('hearts', this.x, this.y - 85, 6);
 
     // Meow sound
     this.sound.play('meow');
@@ -161,8 +167,8 @@ export class CatFSM {
   /** Check if a screen point is over the cat (for click detection) */
   isPointOverCat(mx, my) {
     const dx = mx - this.x;
-    const dy = my - (this.y - 65); // Approximate center of cat
-    return Math.abs(dx) < 55 && Math.abs(dy) < 70;
+    const dy = my - (this.y - 55); // Approximate center of cat
+    return Math.abs(dx) < 65 && Math.abs(dy) < 60;
   }
 
   /** Get the cat's bounding box (for UI purposes) */
@@ -181,6 +187,8 @@ export class CatFSM {
     this.stateTimer = 0;
     this.stateDuration = this.durations[state]();
 
+    this.drawer.p.pose = { walking: 'walk', running: 'run', sleeping: 'sleep' }[state] || 'sit';
+
     switch (state) {
       case 'idle':
         this.drawer.p.expression = 'happy';
@@ -190,9 +198,12 @@ export class CatFSM {
         break;
 
       case 'walking':
+      case 'running':
+        this.speed = state === 'running' ? 110 : 24;
         // Pick random destination
         const margin = 100;
-        this.targetX = margin + Math.random() * (this.screenW - margin * 2);
+        this.targetX = margin + Math.random() * Math.max(0, this.screenW - margin * 2);
+        this.targetY = 150 + Math.random() * Math.max(0, this.screenH - 170);
         this.drawer.p.facing = this.targetX > this.x ? 1 : -1;
         this.drawer.p.expression = 'happy';
         break;
@@ -246,15 +257,20 @@ export class CatFSM {
     const t = this.time;
     const dx = this.targetX - this.x;
 
+    const dy = this.targetY - this.y;
+    const dist = Math.hypot(dx, dy);
+
     // Reached destination?
-    if (Math.abs(dx) < 3) {
+    if (dist < 3) {
       this._transition();
       return;
     }
 
     // Move toward target
-    this.x += Math.sign(dx) * this.speed;
-    this.drawer.p.facing = dx > 0 ? 1 : -1;
+    const step = Math.min(this.speed * dt, dist);
+    this.x += (dx / dist) * step;
+    this.y += (dy / dist) * step;
+    if (Math.abs(dx) > 8) this.drawer.p.facing = dx > 0 ? 1 : -1;
 
     // Walking animation params
     this.drawer.p.bodyBob     = Math.sin(t * 8) * 3;
@@ -272,15 +288,6 @@ export class CatFSM {
     this.drawer.p.tailAngle   = Math.sin(t * 0.3) * 5;
     this.drawer.p.pawPhase    = 0;
 
-    // Zzz particles
-    if (Math.random() < 0.015) {
-      this.particles.emit(
-        'zzz',
-        this.x + 35 * this.drawer.p.facing,
-        this.y - 115,
-        1
-      );
-    }
   }
 
   /** Playing: energetic bouncing, sparkles */
@@ -351,14 +358,15 @@ export class CatFSM {
   }
 
   _showSpeech(text, duration = 3) {
+    this.drawer.say(); // mouth moves while the cat talks
     this.speechText = text;
     this.speechTimer = duration;
   }
 
   _drawSpeechBubble(ctx) {
     const text = this.speechText;
-    const bubbleX = this.x;
-    const bubbleY = this.y - 155;
+    let bubbleX = this.x;
+    const bubbleY = Math.max(20, this.y - 140);
 
     ctx.save();
 
@@ -372,6 +380,7 @@ export class CatFSM {
     const bh = 28;
     const br = 12; // border radius
 
+    bubbleX = Math.max(bw / 2 + 4, Math.min(bubbleX, this.screenW - bw / 2 - 4));
     const bx = bubbleX - bw / 2;
     const by = bubbleY - bh / 2;
 

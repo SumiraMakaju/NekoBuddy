@@ -16,6 +16,11 @@ class NekoBuddyApp {
     // ── Canvas Setup ──
     this.canvas = document.getElementById('petCanvas');
     this.ctx = this.canvas.getContext('2d');
+    // No scrollbars; canvas (bubble, hearts) sits above the SVG cat
+    for (const el of [document.documentElement, document.body]) {
+      Object.assign(el.style, { margin: '0', overflow: 'hidden', background: 'transparent' });
+    }
+    Object.assign(this.canvas.style, { display: 'block', position: 'fixed', left: '0', top: '0', zIndex: '1' });
     this.resize();
     window.addEventListener('resize', () => this.resize());
 
@@ -71,8 +76,10 @@ class NekoBuddyApp {
       this.fsm.screenW = this.canvas.width;
       this.fsm.screenH = this.canvas.height;
       // Keep cat within bounds
-      this.fsm.y = this.canvas.height - 30;
-      this.fsm.x = Math.min(Math.max(this.fsm.x, 60), this.canvas.width - 60);
+      this.fsm.x = Math.max(100, Math.min(this.fsm.x, this.canvas.width - 100));
+      this.fsm.y = Math.max(150, Math.min(this.fsm.y, this.canvas.height - 20));
+      this.fsm.targetX = this.fsm.x;
+      this.fsm.targetY = this.fsm.y;
     }
   }
 
@@ -104,6 +111,7 @@ class NekoBuddyApp {
         const mx = (screenX / dpr) - window.screenX;
         const my = (screenY / dpr) - window.screenY;
 
+        this.drawer.look(mx, my);
         const overCat = this.fsm.isPointOverCat(mx, my);
 
         if (overCat && !this.isOverCat) {
