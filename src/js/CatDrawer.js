@@ -6,14 +6,14 @@ const POSES = {
   sit:   { w: 400, h: 420, cx: 200, ground: 390, k: 0.68, rate: 1 },
   walk:  { w: 520, h: 420, cx: 240, ground: 390, k: 1,    rate: 1.3 },
   run:   { w: 520, h: 420, cx: 240, ground: 390, k: 1,    rate: 1.2 },
-  sleep: { w: 520, h: 440, cx: 262, ground: 405, k: 1,    rate: 1 },
+  sleep: { w: 520, h: 440, cx: 262, ground: 405, k: 0.85,   rate: 1 },
 };
 
 export class CatDrawer {
   constructor() {
     this.p = {
       pose: 'sit', pace: 1, facing: 1, expression: 'happy',
-      scale: 0.35, // ← overall cat size
+      scale: 0.3, // ← overall cat size
       bodyBob: 0, tailAngle: 0, eyeOpen: 1, mouthOpen: 0, tongueOut: false,
       earTwitchL: 0, earTwitchR: 0, pawPhase: 0, blushAlpha: 0.4, breathScale: 0,
     };
@@ -28,6 +28,8 @@ export class CatDrawer {
       const box = document.createElement('div');
       box.innerHTML = Art[name + 'Art'];
       const svg = box.firstElementChild;
+      // walk/run previews used a wider stage: crop it to the size we position by
+      svg.setAttribute('viewBox', `0 0 ${pose.w} ${pose.h}`);
       svg.style.cssText = 'position:absolute;overflow:visible;display:none';
       host.appendChild(svg);
       pose.svg = svg;
