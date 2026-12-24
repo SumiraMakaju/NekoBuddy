@@ -44,6 +44,29 @@ export class CatDrawer {
   say() { POSES[this.p.pose].rig.say(); }
   wake() { POSES[this.p.pose].rig.wake(); }
 
+  // Being petted: smiling eyes, wide smile, head nuzzle and a wagging tail
+  _petted(svg, t) {
+    const on = !!this.p.petting;
+    const all = s => svg.querySelectorAll(s), one = id => svg.querySelector('#sit-' + id);
+    all('.lid').forEach((lid, i) => {
+      const x = i ? 266 : 134;
+      lid.dataset.rest ||= lid.getAttribute('d');
+      lid.setAttribute('d', on ? `M${x - 26} 188Q${x} 158 ${x + 26} 188` : lid.dataset.rest);
+    });
+    const smile = one('smile');
+    smile.dataset.rest ||= smile.getAttribute('d');
+    smile.setAttribute('d', on ? 'M200 219Q188 250 166 224M200 219Q212 250 234 224' : smile.dataset.rest);
+    if (!on) return;
+    all('.eye').forEach(e => e.setAttribute('display', 'none'));
+    all('.lid').forEach(e => e.setAttribute('display', 'inline'));
+    one('meow').setAttribute('display', 'none');
+    smile.setAttribute('display', 'inline');
+    const shake = Math.sin(t * 7);
+    one('head').setAttribute('transform', `translate(${shake * 4} 0) rotate(${shake * 7} 200 262)`);
+    one('collar').setAttribute('transform', `translate(${shake * 2} 0) rotate(${shake * 4} 200 262)`);
+    one('tail').setAttribute('transform', `rotate(${Math.sin(t * 10) * 18} 262 356)`);
+  }
+
   draw(ctx, x, y) {
     const now = performance.now(), dt = Math.min(now - this.last, 100);
     this.last = now;
@@ -62,6 +85,7 @@ export class CatDrawer {
     pose.rig.look(c ? clamp((c.x - x) * dir / 250) : 0, c ? clamp((c.y - (y - 60)) / 250) : 0, 1);
     pose.time += dt * pose.rate * this.p.pace;
     pose.rig.tick(pose.time);
+    if (this.p.pose === 'sit') this._petted(pose.svg, now / 1000);
 
     if (this.p.pose === 'sit' && this.p.expression === 'love') { // happy closed eyes
       pose.svg.querySelectorAll('.eye').forEach(e => e.setAttribute('display', 'none'));

@@ -1,5 +1,5 @@
 /**
- * renderer.js — Main Renderer Entry Point for NekoBuddy
+ * renderer.js: Main Renderer Entry Point for NekoBuddy
  * 
  * Initializes all components, sets up the game loop,
  * handles mouse events for click-through, and ties everything together.
@@ -17,7 +17,7 @@ class NekoBuddyApp {
     window.__TAURI__?.core?.invoke('set_ignore_cursor_events', { ignore: true })
       .catch(err => console.error('Click-through failed:', err));
 
-    // ── Canvas Setup ──
+    // Canvas Setup
     this.canvas = document.getElementById('petCanvas');
     this.ctx = this.canvas.getContext('2d');
     // No scrollbars; canvas (bubble, hearts) sits above the SVG cat
@@ -28,7 +28,7 @@ class NekoBuddyApp {
     this.resize();
     window.addEventListener('resize', () => this.resize());
 
-    // ── Create Components ──
+    // Create Components
     this.drawer    = new CatDrawer();
     this.particles = new ParticleSystem();
     this.sound     = new SoundEngine();
@@ -40,16 +40,16 @@ class NekoBuddyApp {
       this.canvas.height
     );
 
-    // ── Mouse Tracking for Click-Through ──
+    // Mouse Tracking for Click-Through
     this.isOverCat = false;
     this._setupMouse();
 
-    // ── Click Handler ──
+    // Click Handler
     this.canvas.addEventListener('click', (e) => {
       if (e.detail < 2) this.fsm.onClick(e.clientX, e.clientY); // ignore the 2nd half of a double-click
     });
 
-    // ── Double-click to make cat walk to cursor ──
+    // Double-click to make cat walk to cursor
     this.canvas.addEventListener('dblclick', (e) => {
       if (this.fsm.isPointOverCat(e.clientX, e.clientY)) {
         // Double-click on cat → play animation
@@ -62,7 +62,7 @@ class NekoBuddyApp {
       }
     });
 
-    // ── Start the Animation Loop ──
+    // Start the Animation Loop
     this.lastTime = performance.now();
     this._animate();
 
@@ -153,7 +153,7 @@ class NekoBuddyApp {
 }
 
 
-// ── Bootstrap ────────────────────────────────────────────────────
+// Bootstrap
 window.addEventListener('DOMContentLoaded', () => {
   new NekoBuddyApp();
 });
