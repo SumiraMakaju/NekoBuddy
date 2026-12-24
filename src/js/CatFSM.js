@@ -16,56 +16,60 @@ export class CatFSM {
     this.screenW   = screenW;
     this.screenH   = screenH;
 
-    // ── Cat Position ──
+    // Cat Position
     // y = ground line (bottom of paws)
     this.x = screenW / 2;
     this.y = screenH - 30;
 
-    // ── State ──
+    // State
     this.state         = 'idle';
     this.stateTimer    = 0;
     this.stateDuration = 0;
     this.time          = 0;
 
-    // ── Movement ──
+    // Movement
     this.targetX = this.x;
-    this.speed   = 1.2;
+    this.targetY = this.y;
+    this.speed   = 24; // pixels per second
 
-    // ── Blink System ──
+    // Blink System
     this.blinkTimer    = 3 + Math.random() * 4;
     this.isBlinking    = false;
     this.blinkDuration = 0;
 
-    // ── Interaction Cooldowns ──
+    // Interaction Cooldowns
     this.petCooldown = 0;
 
-    // ── Ear Twitch Timer ──
+    // Ear Twitch Timer
     this.earTimer = 2 + Math.random() * 5;
     this.earTwitching = false;
     this.earTwitchSide = 1;
     this.earTwitchDur = 0;
 
-    // ── Speech Bubble ──
+    // Speech Bubble
     this.speechText = '';
     this.speechTimer = 0;
 
-    // ── State Transition Weights ──
+    // State Transition Weights
     this.transitions = {
       idle: [
-        { state: 'idle',     weight: 45 },
+        { state: 'idle',     weight: 15 },
         { state: 'walking',  weight: 35 },
-        { state: 'sleeping', weight: 10 },
+        { state: 'running',  weight: 22 },
+        { state: 'sleeping', weight: 22 },
         { state: 'playing',  weight: 10 },
       ],
       walking:  [{ state: 'idle', weight: 100 }],
+      running:  [{ state: 'idle', weight: 100 }],
       sleeping: [{ state: 'idle', weight: 100 }],
       playing:  [{ state: 'idle', weight: 100 }],
     };
 
-    // ── State Durations (seconds) ──
+    // State Durations (seconds)
     this.durations = {
       idle:     () => 4 + Math.random() * 6,
       walking:  () => 999, // Ends when destination reached
+      running:  () => 999,
       sleeping: () => 12 + Math.random() * 18,
       playing:  () => 2 + Math.random() * 3,
     };
@@ -73,8 +77,59 @@ export class CatFSM {
     // Start in idle
     this._enterState('idle');
 
+
     // Startup greeting
     this._showSpeech("Hi! I'm NekoBuddy! 🐱", 4);
+  }
+
+  /** Following: walk (or run, if far) to a spot beside the cursor, then sit */
+  _updateFollow(dt) {
+    const c = this.drawer.cursor;
+    this.stateDuration = 0; // no random behaviour while following
+    let dist = 0;
+    if (c && !this.isPointOverCat(c.x, c.y)) { // hold still so you can click it
+      const side = this.x < c.x ? -90 : 90;
+      this.targetX = Math.max(60, Math.min(c.x + side, this.screenW - 60));
+      this.targetY = Math.max(110, Math.min(c.y + 50, this.screenH - 20));
+      dist = Math.hypot(this.targetX - this.x, this.targetY - this.y);
+    }
+    const moving = this.state === 'walking' || this.state === 'running';
+    let next = 'idle';
+    if (dist > (moving ? 6 : 50)) next = dist > (this.state === 'running' ? 150 : 300) ? 'running' : 'walking';
+    if (next !== this.state) {
+      const { targetX, targetY } = this;
+      this._enterState(next);
+      Object.assign(this, { targetX, targetY, stateDuration: 0 });
+    }
+    if (next !== 'idle') {
+      this.speed = next === 'running' ? 160 : 50;
+      this.drawer.p.pace = next === 'running' ? 1.3 : 1.6; // quicker legs to match
+      this._updateWalking(dt);
+    } else {
+      this._updateIdle(dt);
+    }
+  }
+
+  /** Hovering over the cat is petting it. Returns true while being petted */
+  _updatePetting(dt) {
+    const c = this.drawer.cursor;
+    const over = !!c && this.isPointOverCat(c.x, c.y);
+    if (over !== !!this.petting) {
+      this.petting = this.drawer.p.petting = over;
+      if (over) {
+        if (this.state !== 'sleeping') this._enterState('idle'); // stop and enjoy it
+        this._showSpeech('Purrrr~ 💕', 2);
+        this.heartTimer = 0;
+      }
+    }
+    if (!over) return false;
+    this.stateTimer = 0;
+    this.heartTimer -= dt;
+    if (this.heartTimer <= 0) {
+      this.particles.emit('hearts', this.x, this.y - 85, 2);
+      this.heartTimer = 0.8;
+    }
+    return true;
   }
 
   update(dt) {
@@ -92,9 +147,12 @@ export class CatFSM {
     this._updateEarTwitch(dt);
 
     // State-specific logic
-    switch (this.state) {
+    if (this._updatePetting(dt)) { /* stays put */ }
+    else if (this.follow) this._updateFollow(dt);
+    else switch (this.state) {
       case 'idle':     this._updateIdle(dt); break;
-      case 'walking':  this._updateWalking(dt); break;
+      case 'walking':
+      case 'running':  this._updateWalking(dt); break;
       case 'sleeping': this._updateSleeping(dt); break;
       case 'playing':  this._updatePlaying(dt); break;
     }
@@ -124,14 +182,25 @@ export class CatFSM {
 
   /** Handle click at screen position */
   onClick(mx, my) {
+    if (!this._pet(mx, my)) return false;
+    // Each click switches between following the cursor and doing its own thing
+    this.follow = !this.follow;
+    this._enterState('idle');
+    this.drawer.p.expression = 'love';
+    this._showSpeech(this.follow ? "I'm coming with you! 🐾" : "Okay, I'll go play~", 2);
+    return true;
+  }
+
+  _pet(mx, my) {
     if (!this.isPointOverCat(mx, my)) return false;
     if (this.petCooldown > 0) return true;
 
     //  Pet the cat! 
     this.petCooldown = 1.5;
+    this.drawer.wake();
 
     // Hearts burst upward
-    this.particles.emit('hearts', this.x, this.y - 100, 6);
+    this.particles.emit('hearts', this.x, this.y - 85, 6);
 
     // Meow sound
     this.sound.play('meow');
@@ -161,8 +230,8 @@ export class CatFSM {
   /** Check if a screen point is over the cat (for click detection) */
   isPointOverCat(mx, my) {
     const dx = mx - this.x;
-    const dy = my - (this.y - 65); // Approximate center of cat
-    return Math.abs(dx) < 55 && Math.abs(dy) < 70;
+    const dy = my - (this.y - 55); // Approximate center of cat
+    return Math.abs(dx) < 65 && Math.abs(dy) < 60;
   }
 
   /** Get the cat's bounding box (for UI purposes) */
@@ -179,7 +248,10 @@ export class CatFSM {
   _enterState(state) {
     this.state = state;
     this.stateTimer = 0;
+    this.drawer.p.pace = 1;
     this.stateDuration = this.durations[state]();
+
+    this.drawer.p.pose = { walking: 'walk', running: 'run', sleeping: 'sleep' }[state] || 'sit';
 
     switch (state) {
       case 'idle':
@@ -190,9 +262,12 @@ export class CatFSM {
         break;
 
       case 'walking':
+      case 'running':
+        this.speed = state === 'running' ? 110 : 24;
         // Pick random destination
         const margin = 100;
-        this.targetX = margin + Math.random() * (this.screenW - margin * 2);
+        this.targetX = margin + Math.random() * Math.max(0, this.screenW - margin * 2);
+        this.targetY = 150 + Math.random() * Math.max(0, this.screenH - 170);
         this.drawer.p.facing = this.targetX > this.x ? 1 : -1;
         this.drawer.p.expression = 'happy';
         break;
@@ -246,15 +321,20 @@ export class CatFSM {
     const t = this.time;
     const dx = this.targetX - this.x;
 
+    const dy = this.targetY - this.y;
+    const dist = Math.hypot(dx, dy);
+
     // Reached destination?
-    if (Math.abs(dx) < 3) {
+    if (dist < 3) {
       this._transition();
       return;
     }
 
     // Move toward target
-    this.x += Math.sign(dx) * this.speed;
-    this.drawer.p.facing = dx > 0 ? 1 : -1;
+    const step = Math.min(this.speed * dt, dist);
+    this.x += (dx / dist) * step;
+    this.y += (dy / dist) * step;
+    if (Math.abs(dx) > 8) this.drawer.p.facing = dx > 0 ? 1 : -1;
 
     // Walking animation params
     this.drawer.p.bodyBob     = Math.sin(t * 8) * 3;
@@ -272,15 +352,6 @@ export class CatFSM {
     this.drawer.p.tailAngle   = Math.sin(t * 0.3) * 5;
     this.drawer.p.pawPhase    = 0;
 
-    // Zzz particles
-    if (Math.random() < 0.015) {
-      this.particles.emit(
-        'zzz',
-        this.x + 35 * this.drawer.p.facing,
-        this.y - 115,
-        1
-      );
-    }
   }
 
   /** Playing: energetic bouncing, sparkles */
@@ -302,7 +373,7 @@ export class CatFSM {
     }
   }
 
-  /** Eye blink system — random blinks every few seconds */
+  /** Eye blink system: random blinks every few seconds */
   _updateBlink(dt) {
     // Don't blink when sleeping (eyes already closed)
     if (this.state === 'sleeping') return;
@@ -325,7 +396,7 @@ export class CatFSM {
     }
   }
 
-  /** Ear twitch system — random twitches */
+  /** Ear twitch system: random twitches */
   _updateEarTwitch(dt) {
     this.earTimer -= dt;
 
@@ -351,14 +422,15 @@ export class CatFSM {
   }
 
   _showSpeech(text, duration = 3) {
+    this.drawer.say(); // mouth moves while the cat talks
     this.speechText = text;
     this.speechTimer = duration;
   }
 
   _drawSpeechBubble(ctx) {
     const text = this.speechText;
-    const bubbleX = this.x;
-    const bubbleY = this.y - 155;
+    let bubbleX = this.x;
+    const bubbleY = Math.max(20, this.y - 140);
 
     ctx.save();
 
@@ -372,6 +444,7 @@ export class CatFSM {
     const bh = 28;
     const br = 12; // border radius
 
+    bubbleX = Math.max(bw / 2 + 4, Math.min(bubbleX, this.screenW - bw / 2 - 4));
     const bx = bubbleX - bw / 2;
     const by = bubbleY - bh / 2;
 

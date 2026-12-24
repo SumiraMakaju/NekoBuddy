@@ -1,5 +1,5 @@
 /**
- * ParticleSystem.js — Cute particle effects for NekoBuddy
+ * ParticleSystem.js: Cute particle effects for NekoBuddy
  * 
  * Supports: hearts, Zzz, sparkles, music notes, confetti, sweat drops.
  * Particles are drawn on Canvas with physics (velocity, gravity, fade-out).

@@ -1,5 +1,5 @@
 /**
- * renderer.js — Main Renderer Entry Point for NekoBuddy
+ * renderer.js: Main Renderer Entry Point for NekoBuddy
  * 
  * Initializes all components, sets up the game loop,
  * handles mouse events for click-through, and ties everything together.
@@ -13,13 +13,22 @@ import { SoundEngine } from './SoundEngine.js';
 class NekoBuddyApp {
 
   constructor() {
-    // ── Canvas Setup ──
+    // Let clicks through before anything else, so a later error can't lock the screen
+    window.__TAURI__?.core?.invoke('set_ignore_cursor_events', { ignore: true })
+      .catch(err => console.error('Click-through failed:', err));
+
+    // Canvas Setup
     this.canvas = document.getElementById('petCanvas');
     this.ctx = this.canvas.getContext('2d');
+    // No scrollbars; canvas (bubble, hearts) sits above the SVG cat
+    for (const el of [document.documentElement, document.body]) {
+      Object.assign(el.style, { margin: '0', overflow: 'hidden', background: 'transparent' });
+    }
+    Object.assign(this.canvas.style, { display: 'block', position: 'fixed', left: '0', top: '0', zIndex: '1' });
     this.resize();
     window.addEventListener('resize', () => this.resize());
 
-    // ── Create Components ──
+    // Create Components
     this.drawer    = new CatDrawer();
     this.particles = new ParticleSystem();
     this.sound     = new SoundEngine();
@@ -31,16 +40,16 @@ class NekoBuddyApp {
       this.canvas.height
     );
 
-    // ── Mouse Tracking for Click-Through ──
+    // Mouse Tracking for Click-Through
     this.isOverCat = false;
     this._setupMouse();
 
-    // ── Click Handler ──
+    // Click Handler
     this.canvas.addEventListener('click', (e) => {
-      this.fsm.onClick(e.clientX, e.clientY);
+      if (e.detail < 2) this.fsm.onClick(e.clientX, e.clientY); // ignore the 2nd half of a double-click
     });
 
-    // ── Double-click to make cat walk to cursor ──
+    // Double-click to make cat walk to cursor
     this.canvas.addEventListener('dblclick', (e) => {
       if (this.fsm.isPointOverCat(e.clientX, e.clientY)) {
         // Double-click on cat → play animation
@@ -53,7 +62,7 @@ class NekoBuddyApp {
       }
     });
 
-    // ── Start the Animation Loop ──
+    // Start the Animation Loop
     this.lastTime = performance.now();
     this._animate();
 
@@ -71,8 +80,10 @@ class NekoBuddyApp {
       this.fsm.screenW = this.canvas.width;
       this.fsm.screenH = this.canvas.height;
       // Keep cat within bounds
-      this.fsm.y = this.canvas.height - 30;
-      this.fsm.x = Math.min(Math.max(this.fsm.x, 60), this.canvas.width - 60);
+      this.fsm.x = Math.max(100, Math.min(this.fsm.x, this.canvas.width - 100));
+      this.fsm.y = Math.max(150, Math.min(this.fsm.y, this.canvas.height - 20));
+      this.fsm.targetX = this.fsm.x;
+      this.fsm.targetY = this.fsm.y;
     }
   }
 
@@ -104,6 +115,7 @@ class NekoBuddyApp {
         const mx = (screenX / dpr) - window.screenX;
         const my = (screenY / dpr) - window.screenY;
 
+        this.drawer.look(mx, my);
         const overCat = this.fsm.isPointOverCat(mx, my);
 
         if (overCat && !this.isOverCat) {
@@ -141,7 +153,7 @@ class NekoBuddyApp {
 }
 
 
-// ── Bootstrap ────────────────────────────────────────────────────
+// Bootstrap
 window.addEventListener('DOMContentLoaded', () => {
   new NekoBuddyApp();
 });
