@@ -46,7 +46,7 @@ class NekoBuddyApp {
 
     // Click Handler
     this.canvas.addEventListener('click', (e) => {
-      if (e.detail < 2) this.fsm.onClick(e.clientX, e.clientY); // ignore the 2nd half of a double-click
+      if (e.detail < 2 && !this.dragged) this.fsm.onClick(e.clientX, e.clientY); // ignore the 2nd half of a double-click
     });
 
     // Double-click to make cat walk to cursor
@@ -99,7 +99,41 @@ class NekoBuddyApp {
    * 3. When mouse leaves cat area → setIgnoreMouseEvents(true, { forward: true })
    *    → Clicks pass through again
    */
-   _setupMouse() {
+   _setupDrag() {
+    let start = null;
+    window.addEventListener('pointerdown', (e) => {
+      this.dragged = false;
+      if (e.button === 0 && this.fsm.isPointOverCat(e.clientX, e.clientY)) {
+        start = { x: e.clientX, y: e.clientY };
+        this.canvas.setPointerCapture?.(e.pointerId);
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!start) return;
+      // A few pixels of slack keeps a normal click from picking the cat up
+      if (!this.dragged && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) {
+        this.dragged = true;
+        this.fsm.grab(e.clientX, e.clientY);
+        this.canvas.style.cursor = 'grabbing';
+      }
+      if (this.dragged) {
+        this.fsm.drag(e.clientX, e.clientY);
+        this.drawer.look(e.clientX, e.clientY);
+      }
+    });
+    const release = () => {
+      if (start && this.dragged) {
+        this.fsm.drop();
+        this.canvas.style.cursor = 'pointer';
+      }
+      start = null;
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+  }
+
+  _setupMouse() {
+    this._setupDrag();
     const invoke = window.__TAURI__?.core?.invoke;
     if (!invoke) return;
 
@@ -115,6 +149,7 @@ class NekoBuddyApp {
         const mx = (screenX / dpr) - window.screenX;
         const my = (screenY / dpr) - window.screenY;
 
+        if (this.fsm.held) return; // keep catching the mouse while carrying
         this.drawer.look(mx, my);
         const overCat = this.fsm.isPointOverCat(mx, my);
 
