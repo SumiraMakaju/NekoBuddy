@@ -138,13 +138,13 @@ export class CatFSM {
     this.petting = this.drawer.p.petting = false;
     this._enterState('idle');
     this.drawer.p.pose = 'held';
-    this._showSpeech('Whoa!', 1.5);
+    this._showSpeech('Hey! Put me down!', 1.5);
     this.drag(mx, my);
   }
 
   drag(mx, my) {
     this.x = Math.max(40, Math.min(mx, this.screenW - 40));
-    this.y = Math.max(100, Math.min(my + 36, this.screenH - 10));
+    this.y = Math.max(100, Math.min(my + 66, this.screenH - 10));
   }
 
   drop() {
