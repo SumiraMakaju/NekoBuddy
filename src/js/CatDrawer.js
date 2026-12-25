@@ -4,7 +4,7 @@ import { heldArt, heldRig } from './CatHeld.js';
 
 // cx/ground: paws' centre in the artwork. k: makes the head the same size in every pose
 const POSES = {
-  held:  { w: 440, h: 520, cx: 158, ground: 470, k: 0.68, rate: 1 },
+  held:  { w: 480, h: 520, cx: 158, ground: 470, k: 0.68, rate: 1 },
   sit:   { w: 400, h: 420, cx: 200, ground: 390, k: 0.68, rate: 1 },
   walk:  { w: 520, h: 420, cx: 240, ground: 390, k: 1,    rate: 1.3 },
   run:   { w: 520, h: 420, cx: 240, ground: 390, k: 1,    rate: 1.2 },

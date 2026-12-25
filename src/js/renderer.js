@@ -1,5 +1,5 @@
 /**
- * renderer.js: Main Renderer Entry Point for NekoBuddy
+ * renderer.js: Main Renderer Entry Point for Mimi
  * 
  * Initializes all components, sets up the game loop,
  * handles mouse events for click-through, and ties everything together.
@@ -10,7 +10,7 @@ import { ParticleSystem } from './ParticleSystem.js';
 import { SoundEngine } from './SoundEngine.js';
 
 
-class NekoBuddyApp {
+class MimiApp {
 
   constructor() {
     // Let clicks through before anything else, so a later error can't lock the screen
@@ -66,7 +66,7 @@ class NekoBuddyApp {
     this.lastTime = performance.now();
     this._animate();
 
-    console.log('🐱 NekoBuddy is alive! Meow~');
+    console.log('🐱 Mimi is alive! Meow~');
   }
 
 
@@ -190,5 +190,5 @@ class NekoBuddyApp {
 
 // Bootstrap
 window.addEventListener('DOMContentLoaded', () => {
-  new NekoBuddyApp();
+  new MimiApp();
 });

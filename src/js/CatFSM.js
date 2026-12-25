@@ -79,7 +79,7 @@ export class CatFSM {
 
 
     // Startup greeting
-    this._showSpeech("Hi! I'm NekoBuddy! 🐱", 4);
+    this._showSpeech("Hi! I'm Mimi! 🐱", 4);
   }
 
   /** Following: walk (or run, if far) to a spot beside the cursor, then sit */
