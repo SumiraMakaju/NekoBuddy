@@ -21,9 +21,8 @@ export function parse(text, now = new Date()) {
     if (at <= now) at.setDate(at.getDate() + 1);
     return { do: 'alarm', at: at.getTime() };
   }
-  if (/(arrange|organi[sz]e|clean|sort|tidy).*desktop/.test(t)) return { do: 'plan' };
+  if (/(arrange|organi[sz]e|clean|sort|tidy).*desktop/.test(t)) return { do: 'plan', right: /right/.test(t) };
   if (/^undo/.test(t)) return { do: 'undo' };
-  if (/^(yes|y|ok|do it)$/.test(t)) return { do: 'confirm' };
   if (/sleep|nap/.test(t)) return { do: 'sleep' };
   if (/wake|sit/.test(t)) return { do: 'sit' };
   if (/follow|come/.test(t)) return { do: 'follow' };
@@ -35,7 +34,6 @@ export class Commands {
   constructor(app) {
     this.app = app;
     this.isOpen = false;
-    this.pending = false; // waiting for "yes" after a desktop preview
     this.input = document.createElement('input');
     this.input.placeholder = 'Tell Mimi...';
     this.input.maxLength = 80;
@@ -89,8 +87,6 @@ export class Commands {
   async run(text) {
     const cmd = parse(text), fsm = this.app.fsm;
     const invoke = window.__TAURI__?.core?.invoke;
-    const pending = this.pending;
-    this.pending = false;
     try {
       if (cmd.do === 'alarm') {
         localStorage.setItem(ALARMS, JSON.stringify([...this.alarms(), cmd.at]));
@@ -108,19 +104,16 @@ export class Commands {
         fsm._enterState('idle');
         this.say('Okay!');
       } else if (cmd.do === 'plan') {
-        const count = await invoke('desktop_plan');
-        this.pending = count > 0;
-        this.say(count ? `Sort ${count} files? Type yes` : 'Desktop is already tidy', 8);
-      } else if (cmd.do === 'confirm' && pending) {
-        this.say(`Moved ${await invoke('desktop_apply')} files. Type undo to revert`, 6);
+        await invoke('desktop_plan', { right: cmd.right });
+        this.say(`Lined up ${await invoke('desktop_apply')} icons. Type undo to revert`, 6);
       } else if (cmd.do === 'undo') {
-        this.say(`Put back ${await invoke('desktop_undo')} files`);
+        this.say(`Put back ${await invoke('desktop_undo')} icons`);
       } else {
         this.say('Try: sleep, alarm 7:30, tidy desktop', 6);
       }
     } catch (err) {
       console.error(err);
-      this.say('Sorry, I could not do that');
+      this.say(typeof err === 'string' ? err : 'Sorry, I could not do that', 6);
     }
   }
 }
