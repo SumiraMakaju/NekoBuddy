@@ -1,8 +1,10 @@
 // CatDrawer.js: shows the SVG cat that matches the current pose, underneath the canvas
 import * as Art from './CatArt.js';
+import { heldArt, heldRig } from './CatHeld.js';
 
 // cx/ground: paws' centre in the artwork. k: makes the head the same size in every pose
 const POSES = {
+  held:  { w: 480, h: 520, cx: 158, ground: 470, k: 0.68, rate: 1 },
   sit:   { w: 400, h: 420, cx: 200, ground: 390, k: 0.68, rate: 1 },
   walk:  { w: 520, h: 420, cx: 240, ground: 390, k: 1,    rate: 1.3 },
   run:   { w: 520, h: 420, cx: 240, ground: 390, k: 1,    rate: 1.2 },
@@ -26,14 +28,14 @@ export class CatDrawer {
     document.body.prepend(host);
     for (const [name, pose] of Object.entries(POSES)) {
       const box = document.createElement('div');
-      box.innerHTML = Art[name + 'Art'];
+      box.innerHTML = name === 'held' ? heldArt(Art.sitArt) : Art[name + 'Art'];
       const svg = box.firstElementChild;
       // walk/run previews used a wider stage: crop it to the size we position by
       svg.setAttribute('viewBox', `0 0 ${pose.w} ${pose.h}`);
       svg.style.cssText = 'position:absolute;overflow:visible;display:none';
       host.appendChild(svg);
       pose.svg = svg;
-      pose.rig = Art[name + 'Rig'](svg);
+      pose.rig = name === 'held' ? heldRig(svg) : Art[name + 'Rig'](svg);
       pose.time = 0;
     }
     // the app draws its own speech bubble on the canvas
@@ -83,8 +85,16 @@ export class CatDrawer {
     const clamp = v => Math.max(-1, Math.min(1, v));
     const c = this.cursor;
     pose.rig.look(c ? clamp((c.x - x) * dir / 250) : 0, c ? clamp((c.y - (y - 60)) / 250) : 0, 1);
+    pose.rig.track?.(x); // lets the dangling cat swing as it is carried
     pose.time += dt * pose.rate * this.p.pace;
     pose.rig.tick(pose.time);
+    // A little squash when it is put down
+    const since = now - (this.p.landedAt ?? -1000);
+    if (since < 320) {
+      const squash = Math.sin(since / 320 * Math.PI) * 0.14;
+      pose.svg.style.transformOrigin = `${pose.cx * s}px ${pose.ground * s}px`;
+      pose.svg.style.transform = `scale(${dir * (1 + squash)}, ${1 - squash})`;
+    }
     if (this.p.pose === 'sit') this._petted(pose.svg, now / 1000);
 
     if (this.p.pose === 'sit' && this.p.expression === 'love') { // happy closed eyes

@@ -79,7 +79,7 @@ export class CatFSM {
 
 
     // Startup greeting
-    this._showSpeech("Hi! I'm NekoBuddy! 🐱", 4);
+    this._showSpeech("Hi! I'm Mimi! 🐱", 4);
   }
 
   /** Following: walk (or run, if far) to a spot beside the cursor, then sit */
@@ -132,6 +132,31 @@ export class CatFSM {
     return true;
   }
 
+  /** Picked up: the collar stays under the cursor, so the feet hang just below it */
+  grab(mx, my) {
+    this.held = true;
+    this.petting = this.drawer.p.petting = false;
+    this._enterState('idle');
+    this.drawer.p.pose = 'held';
+    this._showSpeech('Hey! Put me down!', 1.5);
+    this.drag(mx, my);
+  }
+
+  drag(mx, my) {
+    this.x = Math.max(40, Math.min(mx, this.screenW - 40));
+    this.y = Math.max(100, Math.min(my + 66, this.screenH - 10));
+  }
+
+  drop() {
+    this.held = false;
+    this.follow = false; // stay where it was put
+    this.targetX = this.x;
+    this.targetY = this.y;
+    this._enterState('idle');
+    this.stateDuration = 6;
+    this.drawer.p.landedAt = performance.now();
+  }
+
   update(dt) {
     this.time += dt;
     this.stateTimer += dt;
@@ -147,7 +172,8 @@ export class CatFSM {
     this._updateEarTwitch(dt);
 
     // State-specific logic
-    if (this._updatePetting(dt)) { /* stays put */ }
+    if (this.held) this.stateTimer = 0; // being carried
+    else if (this._updatePetting(dt)) { /* stays put */ }
     else if (this.follow) this._updateFollow(dt);
     else switch (this.state) {
       case 'idle':     this._updateIdle(dt); break;
