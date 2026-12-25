@@ -1,5 +1,5 @@
 mod desktop;
-
+mod apps;
 #[repr(C)]
 struct POINT {
     x: i32,
@@ -42,7 +42,8 @@ pub fn run() {
             get_cursor_pos,
             desktop::desktop_plan,
             desktop::desktop_apply,
-            desktop::desktop_undo
+            desktop::desktop_undo,
+            apps::open_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -21,6 +21,7 @@ export function parse(text, now = new Date()) {
     if (at <= now) at.setDate(at.getDate() + 1);
     return { do: 'alarm', at: at.getTime() };
   }
+  if ((m = t.match(/^(?:open|launch|start)\s+(.+)$/))) return { do: 'open', app: m[1] };
   if (/(arrange|organi[sz]e|clean|sort|tidy).*desktop/.test(t)) return { do: 'plan', right: /right/.test(t) };
   if (/^undo/.test(t)) return { do: 'undo' };
   if (/sleep|nap/.test(t)) return { do: 'sleep' };
@@ -103,6 +104,9 @@ export class Commands {
         fsm.follow = cmd.do === 'follow';
         fsm._enterState('idle');
         this.say('Okay!');
+      } else if (cmd.do === 'open') {
+        await invoke('open_app', { name: cmd.app });
+        this.say(`Opening ${cmd.app}`);
       } else if (cmd.do === 'plan') {
         await invoke('desktop_plan', { right: cmd.right });
         this.say(`Lined up ${await invoke('desktop_apply')} icons. Type undo to revert`, 6);
