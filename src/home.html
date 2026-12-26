@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mimi</title>
+<style>
+  body { margin: 0; padding: 24px; font-family: system-ui, sans-serif; text-align: center; background: #FBF1EA; color: #5A3424; }
+  h1 { margin: 0 0 4px; }
+  #cats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; }
+  .card { background: #fff; border: 3px solid #EAD8CC; border-radius: 18px; padding: 8px; cursor: pointer; color: inherit; font-weight: 600; }
+  .card[aria-pressed="true"] { border-color: #F5A04A; background: #FFF4E6; }
+  .card svg { width: 100%; height: auto; display: block; }
+  #launch { background: #F5A04A; color: #fff; border: 0; border-radius: 30px; padding: 14px 56px; font-size: 18px; font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+  <h1>Mimi</h1>
+  <p>Choose your cat</p>
+  <div id="cats"></div>
+  <button id="launch">Launch</button>
+  <p><small>Right-click your cat to type a command. Type <b>home</b> to change cats or <b>quit</b> to close.</small></p>
+  <script type="module" src="js/home.js"></script>
+</body>
+</html>

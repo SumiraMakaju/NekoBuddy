@@ -1,5 +1,7 @@
-mod desktop;
 mod apps;
+mod desktop;
+mod home;
+
 #[repr(C)]
 struct POINT {
     x: i32,
@@ -30,20 +32,18 @@ fn get_cursor_pos() -> (i32, i32) {
 pub fn run() {
     tauri::Builder::default()
         .manage(desktop::Desk::default())
-        .setup(|app| {
-            use tauri::Manager;
-            if let Some(window) = app.get_webview_window("main") {
-                window.set_ignore_cursor_events(true)?;
-            }
-            Ok(())
-        })
+        .setup(home::setup)
+        .on_window_event(home::on_window_event)
         .invoke_handler(tauri::generate_handler![
             set_ignore_cursor_events,
             get_cursor_pos,
+            apps::open_app,
             desktop::desktop_plan,
             desktop::desktop_apply,
             desktop::desktop_undo,
-            apps::open_app
+            home::launch_pet,
+            home::show_home,
+            home::quit_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -11,11 +11,12 @@ export function parse(text, now = new Date()) {
     const unit = { sec: 1e3, min: 6e4, hour: 36e5, hr: 36e5 }[m[2]];
     return { do: 'alarm', at: now.getTime() + Number(m[1]) * unit };
   }
-  if ((m = t.match(/(?:alarm|wake me|remind me)\D*?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/))) {
+  if ((m = t.match(/(?:alarm|wake me|remind me)\D*?(\d{1,2})(?:\s*[:. ]?\s*(\d{2}))?(?!\d)\s*([ap]\.?\s?m\b)?/))) {
+    const half = m[3] && (m[3][0] === 'p' ? 'pm' : 'am'); // also reads "p.m." and "p m"
     let hour = Number(m[1]);
     const minute = Number(m[2] || 0);
-    if (hour > 23 || minute > 59 || (m[3] && (hour < 1 || hour > 12))) return { do: 'unknown' };
-    if (m[3]) hour = (hour % 12) + (m[3] === 'pm' ? 12 : 0);
+    if (hour > 23 || minute > 59 || (half && (hour < 1 || hour > 12))) return { do: 'unknown' };
+    if (half) hour = (hour % 12) + (half === 'pm' ? 12 : 0);
     const at = new Date(now);
     at.setHours(hour, minute, 0, 0);
     if (at <= now) at.setDate(at.getDate() + 1);
@@ -23,6 +24,10 @@ export function parse(text, now = new Date()) {
   }
   if ((m = t.match(/^(?:open|launch|start)\s+(.+)$/))) return { do: 'open', app: m[1] };
   if (/(arrange|organi[sz]e|clean|sort|tidy).*desktop/.test(t)) return { do: 'plan', right: /right/.test(t) };
+  if (/^(yes|y|ok)$/.test(t)) return { do: 'yes' };
+  if (/^(no|n)$/.test(t)) return { do: 'no' };
+  if (t === 'home') return { do: 'home' };
+  if (/^(quit|exit)$/.test(t)) return { do: 'quit' };
   if (/^undo/.test(t)) return { do: 'undo' };
   if (/sleep|nap/.test(t)) return { do: 'sleep' };
   if (/wake|sit/.test(t)) return { do: 'sit' };
@@ -88,10 +93,21 @@ export class Commands {
   async run(text) {
     const cmd = parse(text), fsm = this.app.fsm;
     const invoke = window.__TAURI__?.core?.invoke;
+    // Permission is asked every time and only lasts for the next thing you type
+    const asked = this.clockTime;
+    this.clockTime = null;
     try {
       if (cmd.do === 'alarm') {
         localStorage.setItem(ALARMS, JSON.stringify([...this.alarms(), cmd.at]));
-        this.say(`Alarm set for ${new Date(cmd.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+        this.clockTime = new Date(cmd.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        this.say(`Set for ${this.clockTime}. Open Clock too? (yes/no)`, 10);
+      } else if (cmd.do === 'yes' && asked) {
+        await invoke('open_app', { name: 'clock' });
+        this.say(`Add ${asked} in Clock and save it`, 12);
+      } else if (cmd.do === 'no' && asked) {
+        this.say('Okay, I will ring it myself');
+      } else if (cmd.do === 'home' || cmd.do === 'quit') {
+        await invoke(cmd.do === 'home' ? 'show_home' : 'quit_app');
       } else if (cmd.do === 'cancel') {
         localStorage.removeItem(ALARMS);
         this.say('Alarms cleared');
