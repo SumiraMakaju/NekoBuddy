@@ -14,6 +14,10 @@ import { SoundEngine } from './SoundEngine.js';
 class MimiApp {
 
   constructor() {
+    // The cat stays invisible until Launch is pressed on the home screen
+    if (window.__TAURI__ && !sessionStorage.getItem('mimi.out')) {
+      document.body.style.visibility = 'hidden';
+    }
     // Let clicks through before anything else, so a later error can't lock the screen
     window.__TAURI__?.core?.invoke('set_ignore_cursor_events', { ignore: true })
       .catch(err => console.error('Click-through failed:', err));
@@ -151,7 +155,7 @@ class MimiApp {
         const mx = (screenX / dpr) - window.screenX;
         const my = (screenY / dpr) - window.screenY;
 
-        if (this.fsm.held || this.commands.isOpen) return; // keep catching the mouse while carrying
+        if (this.fsm.held || this.commands.isOpen || document.body.style.visibility === 'hidden') return; // keep catching the mouse while carrying
         this.drawer.look(mx, my);
         const overCat = this.fsm.isPointOverCat(mx, my);
 

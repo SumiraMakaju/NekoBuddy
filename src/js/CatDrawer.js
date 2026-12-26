@@ -1,5 +1,6 @@
 // CatDrawer.js: shows the SVG cat that matches the current pose, underneath the canvas
 import * as Art from './CatArt.js';
+import { paint, savedStyle } from './styles-cats.js';
 import { heldArt, heldRig } from './CatHeld.js';
 
 // cx/ground: paws' centre in the artwork. k: makes the head the same size in every pose
@@ -28,7 +29,7 @@ export class CatDrawer {
     document.body.prepend(host);
     for (const [name, pose] of Object.entries(POSES)) {
       const box = document.createElement('div');
-      box.innerHTML = name === 'held' ? heldArt(Art.sitArt) : Art[name + 'Art'];
+      box.innerHTML = paint(name === 'held' ? heldArt(Art.sitArt) : Art[name + 'Art'], savedStyle());
       const svg = box.firstElementChild;
       // walk/run previews used a wider stage: crop it to the size we position by
       svg.setAttribute('viewBox', `0 0 ${pose.w} ${pose.h}`);

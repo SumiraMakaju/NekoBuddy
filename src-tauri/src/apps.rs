@@ -13,6 +13,7 @@ const APPS: &[(&str, &str)] = &[
     ("vscode", "code"),
     ("spotify", "spotify:"),
     ("settings", "ms-settings:"),
+    ("clock", "ms-clock:"),
 ];
 
 #[tauri::command]
